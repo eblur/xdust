@@ -38,7 +38,10 @@ class SingleGrainPop(graindist.GrainDist):
         Dust mass column [g cm^-2]
     
     scatm_from_file : string
-        If provided, will read in a scattering model from a FITS file, and use the scattering model parameters and scattering properties from the file.
+        Read scattering properties from a FITS file. For a named size distribution,
+        the file supplies the grain radii in place of the generated grid. A supplied
+        size distribution object must already use the same radii. The distribution
+        law, composition and mass column are still specified by the caller.
     
     **kwargs
         Extra inputs passed to ``GrainDist.__init__``.
@@ -91,6 +94,14 @@ class SingleGrainPop(graindist.GrainDist):
             assert isinstance(stype, str)
             self.scatm.stype = stype
             self.lam = self.scatm.pars['lam']
+            # Each column of the saved efficiencies belongs to a specific radius.
+            radii = self.scatm.pars['a']
+            if isinstance(dtype, str):
+                if (dtype == 'Grain') != (len(radii) == 1):
+                    raise ValueError("A single radius requires 'Grain' and vice versa")
+                self.size.a = radii.copy()
+            elif self.a.shape != radii.shape or not u.allclose(self.a, radii):
+                raise ValueError('The supplied grain radii do not match the scattering table')
             self._calculate_tau()
         # Otherwise choose from existing (or custom) scattering calculators
         elif isinstance(stype, str):

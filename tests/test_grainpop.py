@@ -145,6 +145,42 @@ def test_ext_calculations(sd, cm, sc):
     assert np.all(percent_diff(test.diff.value.flatten(), new_test.diff.value.flatten()) <= 1.e-5)
     assert np.all(percent_diff(test.int_diff.value.flatten(), new_test.int_diff.value.flatten()) <= 1.e-5) 
 
+def test_saved_radius_grid(tmp_path):
+    """A saved model should not require the original grid arguments."""
+    path = str(tmp_path / 'custom-grid.fits')
+    original = SingleGrainPop('Powerlaw', 'Drude', 'RG', amax=0.5, na=9)
+    original.calculate_ext([1., 2.] * u.keV, theta=[1., 5.] * u.arcsec)
+    original.write_extinction_table(path)
+
+    loaded = SingleGrainPop('Powerlaw', 'Drude', 'saved', scatm_from_file=path)
+    np.testing.assert_allclose(loaded.a, original.a)
+    np.testing.assert_allclose(loaded.tau_ext, original.tau_ext)
+    np.testing.assert_allclose(loaded.int_diff, original.int_diff)
+
+    # The same number of radii does not guarantee the same grid.
+    other = graindist.sizedist.Powerlaw(amax=0.25, na=9)
+    before = other.a.copy()
+    with pytest.raises(ValueError, match='radii'):
+        SingleGrainPop(other, 'Drude', 'saved', scatm_from_file=path)
+    np.testing.assert_array_equal(other.a, before)
+
+    with pytest.raises(ValueError, match='single'):
+        SingleGrainPop('Grain', 'Drude', 'saved', scatm_from_file=path)
+
+
+def test_saved_single_radius(tmp_path):
+    path = str(tmp_path / 'single.fits')
+    original = SingleGrainPop('Grain', 'Drude', 'RG', rad=80 * u.nm)
+    original.calculate_ext([1., 2.] * u.keV)
+    original.write_extinction_table(path)
+
+    loaded = SingleGrainPop('Grain', 'Drude', 'saved', scatm_from_file=path)
+    np.testing.assert_allclose(loaded.a.to_value(u.nm), [80.])
+    np.testing.assert_allclose(loaded.tau_ext, original.tau_ext)
+    with pytest.raises(ValueError, match='single'):
+        SingleGrainPop('Powerlaw', 'Drude', 'saved', scatm_from_file=path)
+
+
 # Make sure that doubling the dust mass doubles the extinction
 @pytest.mark.parametrize('estring', ALLOWED_SCATM)
 def test_mass_double(estring):
